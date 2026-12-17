@@ -4732,7 +4732,20 @@ async def _find_most_related_edges_from_entities(
     query_param: QueryParam,
     knowledge_graph_inst: BaseGraphStorage,
 ):
-    node_names = [dp["entity_name"] for dp in node_datas]
+    limit = getattr(query_param, "max_entity_links", None)
+    node_names = [
+        dp["entity_name"]
+        for dp in node_datas
+        if limit is None or (dp.get("rank") or 0) <= limit
+    ]
+    if len(node_names) < len(node_datas):
+        logger.info(
+            "Local query: not expanding %s (more than %d links each)",
+            [dp["entity_name"] for dp in node_datas if dp["entity_name"] not in node_names],
+            limit,
+        )
+    if not node_names:
+        return []
     batch_edges_dict = await knowledge_graph_inst.get_nodes_edges_batch(node_names)
 
     all_edges = []

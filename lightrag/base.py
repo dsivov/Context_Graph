@@ -124,6 +124,11 @@ class QueryParam:
     )
     """Maximum number of tokens allocated for relationship context in unified token control system."""
 
+    max_entity_links: int | None = None
+    """Local search does not expand an entity with more links than this: one linked to most of the
+    library (the place every document is about) narrows nothing, and fetching its thousands of relations
+    only to keep a few is the slowest part of the search. None expands every entity."""
+
     max_total_tokens: int = int(
         os.getenv("MAX_TOTAL_TOKENS", str(DEFAULT_MAX_TOTAL_TOKENS))
     )
