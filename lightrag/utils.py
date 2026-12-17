@@ -14,6 +14,7 @@ import os
 import re
 import time
 import uuid
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime
 from functools import wraps
@@ -1372,6 +1373,23 @@ def cosine_similarity(v1, v2):
     return dot_product / (norm1 * norm2)
 
 
+_QUERY_CACHE_BYPASS: "ContextVar[bool]" = ContextVar("lightrag_query_cache_bypass", default=False)
+
+
+def bypass_query_cache(on: bool = True):
+    """For this task only, query results and query keywords are neither read from nor written to the LLM
+    cache (a timed diagnostic run must not be answered from an earlier one). Returns a token for reset."""
+    return _QUERY_CACHE_BYPASS.set(bool(on))
+
+
+def reset_query_cache_bypass(token) -> None:
+    _QUERY_CACHE_BYPASS.reset(token)
+
+
+def query_cache_bypassed() -> bool:
+    return _QUERY_CACHE_BYPASS.get()
+
+
 async def handle_cache(
     hashing_kv,
     args_hash,
@@ -1388,7 +1406,7 @@ async def handle_cache(
         return None
 
     if mode != "default":  # handle cache for all type of query
-        if not hashing_kv.global_config.get("enable_llm_cache"):
+        if not hashing_kv.global_config.get("enable_llm_cache") or query_cache_bypassed():
             return None
     else:  # handle cache for entity extraction
         if not hashing_kv.global_config.get("enable_llm_cache_for_entity_extract"):
@@ -1427,6 +1445,9 @@ async def save_to_cache(hashing_kv, cache_data: CacheData):
     """
     # Skip if storage is None or content is a streaming response
     if hashing_kv is None or not cache_data.content:
+        return
+    # A timed diagnostic run neither reads nor writes query results (extraction, mode "default", is unaffected).
+    if cache_data.mode != "default" and query_cache_bypassed():
         return
 
     # If content is a streaming response, don't cache it
