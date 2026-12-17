@@ -1390,6 +1390,16 @@ def query_cache_bypassed() -> bool:
     return _QUERY_CACHE_BYPASS.get()
 
 
+_query_cache_hit_hook = None
+
+
+def set_query_cache_hit_hook(hook) -> None:
+    """hook(cache_type) is called when a query (not extraction) is answered from the LLM cache, so a caller
+    can show that a timing did not include the model call. None removes it."""
+    global _query_cache_hit_hook
+    _query_cache_hit_hook = hook
+
+
 async def handle_cache(
     hashing_kv,
     args_hash,
@@ -1419,6 +1429,11 @@ async def handle_cache(
         logger.debug(f"Flattened cache hit(key:{flattened_key})")
         content = cache_entry["return"]
         timestamp = cache_entry.get("create_time", 0)
+        if mode != "default" and _query_cache_hit_hook is not None:
+            try:
+                _query_cache_hit_hook(cache_type)
+            except Exception:
+                logger.debug("query cache hit hook failed", exc_info=True)
         return content, timestamp
 
     logger.debug(f"Cache missed(mode:{mode} type:{cache_type})")

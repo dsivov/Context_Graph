@@ -39,6 +39,24 @@ def test_a_bypassed_query_is_not_cached_or_answered_from_cache():
     assert not query_cache_bypassed()
 
 
+def test_a_query_answered_from_the_cache_is_reported():
+    from lightrag.utils import set_query_cache_hit_hook
+    hits = []
+    set_query_cache_hit_hook(hits.append)
+    try:
+        store = Store()
+        _run(store, "mix")                                     # saved, then read back
+        _run(store, "default")                                 # extraction: not reported
+        token = bypass_query_cache(True)
+        try:
+            _run(store, "mix")                                 # bypassed: no read, nothing to report
+        finally:
+            reset_query_cache_bypass(token)
+    finally:
+        set_query_cache_hit_hook(None)
+    assert hits == ["query"]
+
+
 def test_extraction_cache_is_unaffected():
     token = bypass_query_cache(True)
     try:
