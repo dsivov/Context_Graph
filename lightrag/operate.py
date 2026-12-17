@@ -4759,17 +4759,32 @@ async def _find_most_related_edges_from_entities(
                 seen.add(sorted_edge)
                 all_edges.append(sorted_edge)
 
-    # Prepare edge pairs in two forms:
-    # For the batch edge properties function, use dicts.
-    edge_pairs_dicts = [{"src": e[0], "tgt": e[1]} for e in all_edges]
-    # For edge degrees, use tuples.
-    edge_pairs_tuples = list(all_edges)  # all_edges is already a list of tuples
+    read_limit = getattr(query_param, "max_relations_read", None)
+    if read_limit is not None and len(all_edges) > read_limit:
+        # Link counts are cheap; relation details are the slow read. Rank by count, read the best only.
+        edge_degrees_dict = await knowledge_graph_inst.edge_degrees_batch(list(all_edges))
+        ranked = sorted(all_edges, key=lambda e: edge_degrees_dict.get(e, 0), reverse=True)
+        cutoff = edge_degrees_dict.get(ranked[read_limit - 1], 0)
+        all_edges = [e for e in ranked if edge_degrees_dict.get(e, 0) >= cutoff][: read_limit * 3]
+        logger.info(
+            "Local query: reading %d of %d relations (link count >= %d)",
+            len(all_edges), len(ranked), cutoff,
+        )
+        edge_data_dict = await knowledge_graph_inst.get_edges_batch(
+            [{"src": e[0], "tgt": e[1]} for e in all_edges]
+        )
+    else:
+        # Prepare edge pairs in two forms:
+        # For the batch edge properties function, use dicts.
+        edge_pairs_dicts = [{"src": e[0], "tgt": e[1]} for e in all_edges]
+        # For edge degrees, use tuples.
+        edge_pairs_tuples = list(all_edges)  # all_edges is already a list of tuples
 
-    # Call the batched functions concurrently.
-    edge_data_dict, edge_degrees_dict = await asyncio.gather(
-        knowledge_graph_inst.get_edges_batch(edge_pairs_dicts),
-        knowledge_graph_inst.edge_degrees_batch(edge_pairs_tuples),
-    )
+        # Call the batched functions concurrently.
+        edge_data_dict, edge_degrees_dict = await asyncio.gather(
+            knowledge_graph_inst.get_edges_batch(edge_pairs_dicts),
+            knowledge_graph_inst.edge_degrees_batch(edge_pairs_tuples),
+        )
 
     # Reconstruct edge_datas list in the same order as the deduplicated results.
     all_edges_data = []

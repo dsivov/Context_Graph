@@ -129,6 +129,11 @@ class QueryParam:
     library (the place every document is about) narrows nothing, and fetching its thousands of relations
     only to keep a few is the slowest part of the search. None expands every entity."""
 
+    max_relations_read: int | None = None
+    """Local search keeps only a handful of relations, ranked by link count then weight. Above this many it
+    counts links first (cheap) and reads the details of only the best-linked ones, ties at the cut included
+    (up to three times this many). None reads every relation."""
+
     max_total_tokens: int = int(
         os.getenv("MAX_TOTAL_TOKENS", str(DEFAULT_MAX_TOTAL_TOKENS))
     )
